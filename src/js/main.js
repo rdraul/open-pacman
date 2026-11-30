@@ -8,6 +8,7 @@ const actionBtn = document.getElementById( 'action-btn' );
 
 let game = createGame();
 let frame = 0;
+let lastTime = null;
 
 const KEY_DIR = {
   ArrowLeft: 'left',
@@ -39,10 +40,13 @@ function startGame() {
 
 if ( actionBtn ) actionBtn.addEventListener( 'click', startGame );
 
-function loop() {
+function loop( now ) {
   frame++;
+  // Tiempo real entre frames (tope de 1 s por si la pestaña quedo en segundo plano).
+  const dt = lastTime === null ? 1000 / 60 : Math.min( now - lastTime, 1000 );
+  lastTime = now;
   if ( game.state === 'playing' ) {
-    update( game );
+    update( game, dt );
     if ( game.state === 'won' ) showOverlay( 'GANASTE', 'win', 'Reiniciar' );
     else if ( game.state === 'lost' ) showOverlay( 'PERDISTE', 'lose', 'Reiniciar' );
   }
@@ -50,4 +54,4 @@ function loop() {
   requestAnimationFrame( loop );
 }
 
-loop();
+requestAnimationFrame( loop );

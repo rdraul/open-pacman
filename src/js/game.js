@@ -8,10 +8,15 @@ const DIRS = {
   up: { x: 0, y: -1 },
   down: { x: 0, y: 1 },
 };
-const OPPOSITE = { left: 'right', right: 'left', up: 'down', down: 'up' };
-
 const PACMAN_SPEED = 0.125; // 1/8 celda/frame -> alinea cada 8 frames
 const GHOST_SPEED = 0.1;    // 1/10 celda/frame
+
+const PINKY_AHEAD = 4;
+const INKY_AHEAD = 2;
+const CLYDE_CHASE_DISTANCE = 8;
+const CLYDE_SCATTER = { x: 1, y: 29 }; // esquina inferior izquierda transitable
+const PEN_FIRST_RELEASE_MS = 5000;
+const PEN_RELEASE_INTERVAL_MS = 2000;
 
 // Crea una partida nueva. Copia MAZE (pristino) a game.grid para poder comer
 // dots sin destruir el original, y reiniciar.
@@ -28,6 +33,7 @@ function createGame() {
     score: 0,
     lives: 3,
     dotsRemaining: dots,
+    elapsed: 0, // ms desde el inicio o el ultimo reset
     grid,
     pacman: {
       x: PACMAN_START.x,
@@ -110,38 +116,95 @@ function movePacman( game ) {
   wrapTunnel( p, width );
 }
 
-function decideGhost( game, g ) {
+// Primer paso de la ruta mas corta desde la celda alineada del fantasma
+// hasta la celda objetivo. Recorrido BFS con orden de empate fijo
+// (left, right, up, down), puerta transitable, tunel con envoltura y
+// retroceso permitido cuando la ruta lo exige.
+function nextStepToward( game, g, target ) {
   const grid = game.grid;
-  const p = game.pacman;
+  const width = grid[ 0 ].length;
+  const startX = Math.round( g.x );
+  const startY = Math.round( g.y );
+  const goalX = Math.round( target.x );
+  const goalY = Math.round( target.y );
 
-  const options = Object.keys( DIRS ).filter(
-    ( dir ) => dir !== OPPOSITE[ g.dir ] && canMove( grid, g.x, g.y, dir, 'ghost' )
-  );
-  // Sin salida (callejon): permitir el giro de 180.
-  const choices = options.length ? options : [ '' + OPPOSITE[ g.dir ] ];
+  // Cada celda de la cola guarda el primer paso de la ruta que la alcanzo.
+  const queue = [ { x: startX, y: startY, first: null } ];
+  const seen = new Set( [ startX + ',' + startY ] );
 
-  if ( g.kind === 'hunter' ) {
-    const px = Math.round( p.x );
-    const py = Math.round( p.y );
-    let best = choices[ 0 ];
-    let bestDist = Infinity;
-    for ( const dir of choices ) {
-      const d = DIRS[ dir ];
-      const nx = g.x + d.x;
-      const ny = g.y + d.y;
-      const dist = Math.abs( nx - px ) + Math.abs( ny - py );
-      if ( dist < bestDist ) {
-        bestDist = dist;
-        best = dir;
-      }
+  for ( let head = 0; head < queue.length; head++ ) {
+    const cell = queue[ head ];
+    if ( cell.x === goalX && cell.y === goalY ) {
+      if ( cell.first ) return cell.first;
+      break;
     }
-    g.dir = best;
-  } else {
-    g.dir = choices[ Math.floor( Math.random() * choices.length ) ];
+    for ( const dir of Object.keys( DIRS ) ) {
+      if ( !canMove( grid, cell.x, cell.y, dir, 'ghost' ) ) continue;
+      const d = DIRS[ dir ];
+      let nx = cell.x + d.x;
+      const ny = cell.y + d.y;
+      if ( nx < 0 ) nx += width;
+      else if ( nx >= width ) nx -= width;
+      const key = nx + ',' + ny;
+      if ( seen.has( key ) ) continue;
+      seen.add( key );
+      queue.push( { x: nx, y: ny, first: cell.first || dir } );
+    }
   }
+
+  // Objetivo inalcanzable: conservar la direccion actual si sigue siendo valida.
+  if ( canMove( grid, startX, startY, g.dir, 'ghost' ) ) return g.dir;
+  const fallback = Object.keys( DIRS ).find(
+    ( dir ) => canMove( grid, startX, startY, dir, 'ghost' )
+  );
+  return fallback || g.dir;
 }
 
-function moveGhost( game, g ) {
+// Objetivo de cada personalidad. Pinky y Inky se adelantan usando la
+// direccion de Pac-Man; Clyde alterna persecucion y dispersion.
+function ghostTarget( game, g ) {
+  const grid = game.grid;
+  const p = game.pacman;
+  const px = Math.round( p.x );
+  const py = Math.round( p.y );
+  const pacman = { x: px, y: py };
+  const dir = DIRS[ p.dir ] || DIRS.left;
+
+  if ( g.kind === 'pinky' ) {
+    const target = { x: px + dir.x * PINKY_AHEAD, y: py + dir.y * PINKY_AHEAD };
+    return isWall( grid, target.x, target.y, 'ghost' ) ? pacman : target;
+  }
+
+  if ( g.kind === 'inky' ) {
+    const blinky = game.ghosts.find( ( other ) => other.kind === 'blinky' );
+    if ( blinky ) {
+      const pivotX = px + dir.x * INKY_AHEAD;
+      const pivotY = py + dir.y * INKY_AHEAD;
+      const target = {
+        x: 2 * pivotX - Math.round( blinky.x ),
+        y: 2 * pivotY - Math.round( blinky.y ),
+      };
+      if ( !isWall( grid, target.x, target.y, 'ghost' ) ) return target;
+    }
+    return pacman;
+  }
+
+  if ( g.kind === 'clyde' ) {
+    const dist = Math.abs( px - Math.round( g.x ) ) + Math.abs( py - Math.round( g.y ) );
+    if ( dist <= CLYDE_CHASE_DISTANCE ) return CLYDE_SCATTER;
+  }
+
+  return pacman;
+}
+
+function decideGhost( game, g ) {
+  g.dir = nextStepToward( game, g, ghostTarget( game, g ) );
+}
+
+function moveGhost( game, g, index = 0 ) {
+  // La pen se vacia escalonadamente: 5 s el primero y 2 s entre fantasmas.
+  if ( game.elapsed < PEN_FIRST_RELEASE_MS + index * PEN_RELEASE_INTERVAL_MS ) return;
+
   const grid = game.grid;
   const width = grid[ 0 ].length;
 
@@ -160,6 +223,7 @@ function moveGhost( game, g ) {
 
 function resetPositions( game ) {
   const p = game.pacman;
+  game.elapsed = 0;
   p.x = PACMAN_START.x;
   p.y = PACMAN_START.y;
   p.dir = 'left';
@@ -175,9 +239,10 @@ function collides( a, b ) {
   return Math.abs( a.x - b.x ) < 0.5 && Math.abs( a.y - b.y ) < 0.5;
 }
 
-function update( game ) {
+function update( game, dt = 1000 / 60 ) {
+  game.elapsed += dt;
   movePacman( game );
-  game.ghosts.forEach( ( g ) => moveGhost( game, g ) );
+  game.ghosts.forEach( ( g, i ) => moveGhost( game, g, i ) );
 
   for ( const g of game.ghosts ) {
     if ( collides( game.pacman, g ) ) {
