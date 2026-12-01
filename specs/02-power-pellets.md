@@ -1,6 +1,6 @@
 # SPEC 02 — Power pellets y modo miedo
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 01
 > **Fecha:** 2026-11-30
 > **Objetivo:** Añadir power pellets que activan un modo miedo temporal en el que Pac-Man puede comer fantasmas y obtener puntos.
@@ -77,18 +77,18 @@ Convenciones: coordenadas de celda con origen arriba-izquierda; `4` es power pel
 
 ## Acceptance criteria
 
-- [ ] La página carga sin errores en consola.
-- [ ] Se ven 4 power pellets grandes y pulsantes en `(1,3)`, `(26,3)`, `(1,23)`, `(26,23)`.
-- [ ] Comer un power pellet suma 50 puntos, elimina el pellet de la grilla y reduce `dotsRemaining`.
-- [ ] Comer un power pellet activa modo miedo por 10 s; comer otro durante el miedo reinicia el temporizador a 10 s y reinicia el combo a 200.
-- [ ] En modo miedo los fantasmas normales se vuelven azules, invierten dirección en la siguiente celda alineada, se mueven a `1/20` celda/frame y eligen aleatoriamente en intersecciones sin retroceso salvo callejón.
-- [ ] En los últimos 2 s del modo miedo, los fantasmas asustados parpadean entre azul y blanco.
-- [ ] Comer fantasmas asustados da 200, 400, 800 y 1600 puntos en el mismo efecto de miedo, sin perder vidas.
-- [ ] Un fantasma comido se teletransporta a su `GHOST_STARTS`, queda invisible y sin colisión por 3 s, y luego reaparece normal con `dir: 'up'`.
-- [ ] Un fantasma en regeneración no colisiona con Pac-Man.
-- [ ] Al expirar el modo miedo, los fantasmas no comidos vuelven a color/comportamiento normal.
-- [ ] La partida se gana al comer todos los dots y power pellets (`dotsRemaining === 0`).
-- [ ] No se agregan sonidos, puntaje flotante, ojos viajando ni archivos nuevos.
+- [x] La página carga sin errores en consola.
+- [x] Se ven 4 power pellets grandes y pulsantes en `(1,3)`, `(26,3)`, `(1,23)`, `(26,23)`.
+- [x] Comer un power pellet suma 50 puntos, elimina el pellet de la grilla y reduce `dotsRemaining`.
+- [x] Comer un power pellet activa modo miedo por 10 s; comer otro durante el miedo reinicia el temporizador a 10 s y reinicia el combo a 200.
+- [x] En modo miedo los fantasmas normales se vuelven azules, invierten dirección en la siguiente celda alineada, se mueven a `1/20` celda/frame y eligen aleatoriamente en intersecciones sin retroceso salvo callejón.
+- [x] En los últimos 2 s del modo miedo, los fantasmas asustados parpadean entre azul y blanco.
+- [x] Comer fantasmas asustados da 200, 400, 800 y 1600 puntos en el mismo efecto de miedo, sin perder vidas.
+- [x] Un fantasma comido se teletransporta a su `GHOST_STARTS`, queda invisible y sin colisión por 3 s, y luego reaparece normal con `dir: 'up'`.
+- [x] Un fantasma en regeneración no colisiona con Pac-Man.
+- [x] Al expirar el modo miedo, los fantasmas no comidos vuelven a color/comportamiento normal.
+- [x] La partida se gana al comer todos los dots y power pellets (`dotsRemaining === 0`).
+- [x] No se agregan sonidos, puntaje flotante, ojos viajando ni archivos nuevos.
 
 ## Decisions
 
